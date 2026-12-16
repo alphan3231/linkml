@@ -228,6 +228,25 @@ class ERDiagramGenerator(Generator):
             return f"__{name}"
         return name
 
+    def _class_ranges(self, slot: SlotDefinition) -> list[ClassDefinitionName]:
+        """
+        Classes a slot can refer to: its range, and the ranges of its ``any_of`` and
+        ``exactly_one_of`` members.
+
+        A slot whose members give the ranges takes the schema's ``default_range`` as its own
+        range, which is not a choice of the author, so it is left out in that case.
+
+        :param slot: SlotDefinition
+        :return: class names in the order the slot gives them, without duplicates
+        """
+        sv = self.schemaview
+        member_ranges = [member.range for member in (slot.any_of or []) + (slot.exactly_one_of or []) if member.range]
+        ranges = list(member_ranges)
+        if slot.range and not (member_ranges and slot.range == sv.schema.default_range):
+            ranges.insert(0, slot.range)
+        all_classes = sv.all_classes()
+        return list(dict.fromkeys(r for r in ranges if r in all_classes))
+
     def serialize(self) -> MERMAID_SERIALIZATION:
         """
         Serialize a schema as an ER Diagram.
@@ -280,8 +299,7 @@ class ERDiagramGenerator(Generator):
             if max_hops is not None and depth >= max_hops:
                 continue
             for slot in sv.class_induced_slots(cn):
-                rng = slot.range
-                if rng in sv.all_classes():
+                for rng in self._class_ranges(slot):
                     if follow_references or sv.is_inlined(slot):
                         if rng not in visited:
                             stack.append((rng, depth + 1))
@@ -290,7 +308,7 @@ class ERDiagramGenerator(Generator):
         if include_upstream:
             for sn in sv.all_slots():
                 slot = sv.schema.slots.get(sn)
-                if slot and slot.range in set(class_names):
+                if slot and set(self._class_ranges(slot)) & set(class_names):
                     for cl in sv.all_classes():
                         if slot.name in sv.get_class(cl).slots and cl not in visited:
                             self.add_upstream_class(cl, set(class_names), diagram)
@@ -318,8 +336,9 @@ class ERDiagramGenerator(Generator):
         entity = Entity(name=self._sanitize_class_name_for_erd(entity_name))
         diagram.entities.append(entity)
         for slot in sv.class_induced_slots(class_name):
-            if slot.range in targets:
-                self.add_relationship(entity, slot, diagram)
+            for rng in self._class_ranges(slot):
+                if rng in targets:
+                    self.add_relationship(entity, slot, diagram, rng)
 
     def _create_attribute_sort_key(self, slot: SlotDefinition, cls: ClassDefinition):
         """
@@ -429,7 +448,7 @@ class ERDiagramGenerator(Generator):
 
         # Separate into relationships and attributes
         for slot in all_slots.values():
-            if slot.range in sv.all_classes():
+            if self._class_ranges(slot):
                 relationship_slots.append(slot)
             else:
                 attribute_slots.append(slot)
@@ -443,15 +462,19 @@ class ERDiagramGenerator(Generator):
 
         # Add relationships (order doesn't matter as much for relationships)
         for slot in relationship_slots:
-            self.add_relationship(entity, slot, diagram)
+            for rng in self._class_ranges(slot):
+                self.add_relationship(entity, slot, diagram, rng)
 
-    def add_relationship(self, entity: Entity, slot: SlotDefinition, diagram: ERDiagram) -> None:
+    def add_relationship(
+        self, entity: Entity, slot: SlotDefinition, diagram: ERDiagram, range_class: str | None = None
+    ) -> None:
         """
         Add a relationship to the ER Diagram.
 
         :param class_name: ClassDefinitionName
         :param slot: SlotDefinition
         :param diagram: ER Diagram
+        :param range_class: the class the relationship points to, if not the range of the slot
         :return:
         """
         sv = self.schemaview
@@ -461,8 +484,9 @@ class ERDiagramGenerator(Generator):
             ),
             left_cardinality=Cardinality(is_left=False),
         )
+        range_class = range_class or slot.range
         second_entity_name = (
-            sv.get_class(slot.range).name if self.preserve_names else camelcase(sv.get_class(slot.range).name)
+            sv.get_class(range_class).name if self.preserve_names else camelcase(sv.get_class(range_class).name)
         )
         rel = Relationship(
             first_entity=entity.name,

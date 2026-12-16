@@ -6,7 +6,7 @@ import pytest
 from click.testing import CliRunner
 
 from linkml.generators.erdiagramgen import ERDiagram, ERDiagramGenerator, cli
-from linkml_runtime.linkml_model.meta import ClassDefinition, SchemaDefinition, SlotDefinition
+from linkml_runtime.linkml_model.meta import AnonymousSlotExpression, ClassDefinition, SchemaDefinition, SlotDefinition
 
 
 @pytest.fixture
@@ -372,3 +372,60 @@ def test_quote_names_mermaid_cannot_parse(preserve_names):
     assert f'"{first}" {{' in diagram
     assert f'"{first}" ||--|o "{second}" : "target"' in diagram
     assert f"\n{first} " not in diagram
+
+
+def _any_of_schema(boolean_slot: str = "any_of", tree_root: bool = False) -> SchemaDefinition:
+    members = [
+        AnonymousSlotExpression(range="OtherThingTypeA"),
+        AnonymousSlotExpression(range="OtherThingTypeB"),
+    ]
+    return SchemaDefinition(
+        id="https://example.com/test_schema",
+        name="test_any_of",
+        default_range="string",
+        classes={
+            "Something": ClassDefinition(
+                name="Something",
+                tree_root=tree_root,
+                attributes={
+                    "another_thing": SlotDefinition(
+                        name="another_thing", required=True, inlined=True, **{boolean_slot: members}
+                    ),
+                    "label": SlotDefinition(name="label", range="string"),
+                },
+            ),
+            "OtherThingTypeA": ClassDefinition(name="OtherThingTypeA", attributes={"id": {"range": "integer"}}),
+            "OtherThingTypeB": ClassDefinition(name="OtherThingTypeB", attributes={"id": {"range": "integer"}}),
+        },
+    )
+
+
+@pytest.mark.parametrize("boolean_slot", ["any_of", "exactly_one_of"])
+@pytest.mark.parametrize("structural", [False, True])
+def test_union_ranges_become_relationships(boolean_slot, structural):
+    """Each class in an any_of or exactly_one_of range gets a relationship, not a string attribute.
+
+    https://github.com/linkml/linkml/issues/2527
+    """
+    schema = _any_of_schema(boolean_slot, tree_root=structural)
+    diagram = ERDiagramGenerator(schema=schema, structural=structural).serialize()
+
+    assert 'Something ||--|| OtherThingTypeA : "another_thing"' in diagram
+    assert 'Something ||--|| OtherThingTypeB : "another_thing"' in diagram
+    assert "another_thing" not in diagram.split("Something {")[1].split("}")[0]
+    assert "string label" in diagram
+    # Both classes are reached from the tree root
+    assert "OtherThingTypeA {" in diagram
+    assert "OtherThingTypeB {" in diagram
+
+
+def test_union_ranges_with_include_upstream():
+    """Upstream classes are linked to a target class through an any_of range."""
+    schema = _any_of_schema()
+    schema.slots["another_thing"] = schema.classes["Something"].attributes.pop("another_thing")
+    schema.classes["Something"].slots = ["another_thing"]
+
+    diagram = ERDiagramGenerator(schema=schema).serialize_classes(["OtherThingTypeB"], include_upstream=True)
+
+    assert 'Something ||--|| OtherThingTypeB : "another_thing"' in diagram
+    assert "OtherThingTypeA :" not in diagram
