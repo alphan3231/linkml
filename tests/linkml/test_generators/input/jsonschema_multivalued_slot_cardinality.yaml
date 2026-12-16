@@ -20,6 +20,27 @@ schema:
       minimum_cardinality: 3
       maximum_cardinality: 4
 
+    # https://github.com/linkml/linkml/issues/2104
+    int_list_exact:
+      range: integer
+      multivalued: true
+      exact_cardinality: 3
+
+    int_dict_exact:
+      range: KeyedInt
+      multivalued: true
+      inlined: true
+      inlined_as_list: false
+      exact_cardinality: 2
+
+    # exact_cardinality takes precedence over minimum_cardinality and maximum_cardinality
+    int_list_exact_and_range:
+      range: integer
+      multivalued: true
+      exact_cardinality: 2
+      minimum_cardinality: 1
+      maximum_cardinality: 5
+
     id:
       range: string
       identifier: true
@@ -38,6 +59,9 @@ schema:
       slots:
         - int_list
         - int_dict
+        - int_list_exact
+        - int_dict_exact
+        - int_list_exact_and_range
 json_schema:
   properties:
     int_list:
@@ -46,6 +70,15 @@ json_schema:
     int_dict:
       minProperties: 3
       maxProperties: 4
+    int_list_exact:
+      minItems: 3
+      maxItems: 3
+    int_dict_exact:
+      minProperties: 2
+      maxProperties: 2
+    int_list_exact_and_range:
+      minItems: 2
+      maxItems: 2
 data_cases:
   - data:
       int_list: [1, 2]
@@ -95,3 +128,39 @@ data_cases:
         5:
           value: 5
     error_message: Failed validating 'maxProperties'
+  - data:
+      int_list_exact: [1, 2, 3]
+  - data:
+      int_list_exact: [1, 2]
+    error_message: Failed validating 'minItems'
+  - data:
+      int_list_exact: [1, 2, 3, 4]
+    error_message: Failed validating 'maxItems'
+  - data:
+      int_dict_exact:
+        1:
+          value: 1
+        2:
+          value: 2
+  - data:
+      int_dict_exact:
+        1:
+          value: 1
+    error_message: Failed validating 'minProperties'
+  - data:
+      int_dict_exact:
+        1:
+          value: 1
+        2:
+          value: 2
+        3:
+          value: 3
+    error_message: Failed validating 'maxProperties'
+  - data:
+      int_list_exact_and_range: [1, 2]
+  - data:
+      int_list_exact_and_range: [1]
+    error_message: Failed validating 'minItems'
+  - data:
+      int_list_exact_and_range: [1, 2, 3]
+    error_message: Failed validating 'maxItems'

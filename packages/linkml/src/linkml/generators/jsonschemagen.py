@@ -975,11 +975,17 @@ class JsonSchemaGenerator(Generator, LifecycleMixin):
 
         own_constraints = self.get_value_constraints_for_slot(slot)
 
+        # exact_cardinality sets both bounds and takes precedence, as in the pydantic generator
+        minimum_cardinality = slot.minimum_cardinality
+        maximum_cardinality = slot.maximum_cardinality
+        if slot.exact_cardinality is not None:
+            minimum_cardinality = maximum_cardinality = slot.exact_cardinality
+
         if prop.is_array:
             all_element_constraints = self.get_value_constraints_for_slot(slot.all_members)
             any_element_constraints = self.get_value_constraints_for_slot(slot.has_member)
-            prop.add_keyword("minItems", slot.minimum_cardinality)
-            prop.add_keyword("maxItems", slot.maximum_cardinality)
+            prop.add_keyword("minItems", minimum_cardinality)
+            prop.add_keyword("maxItems", maximum_cardinality)
             prop["items"].update(own_constraints)
             prop["items"].update(all_element_constraints)
             if any_element_constraints:
@@ -988,8 +994,8 @@ class JsonSchemaGenerator(Generator, LifecycleMixin):
             prop.update(own_constraints)
 
         if prop.is_object:
-            prop.add_keyword("minProperties", slot.minimum_cardinality)
-            prop.add_keyword("maxProperties", slot.maximum_cardinality)
+            prop.add_keyword("minProperties", minimum_cardinality)
+            prop.add_keyword("maxProperties", maximum_cardinality)
 
         bool_subschema = JsonSchema()
         if slot.any_of is not None and len(slot.any_of) > 0:
