@@ -1066,7 +1066,7 @@ version = {'"' + self.schema.version + '"' if self.schema.version else None}
                     td_val_expression = (
                         f"URIRef({td_val_expression}) if isinstance({td_val_expression}, str) else {td_val_expression}"
                     )
-                elif slot_range == "uriorcurie":
+                elif slot_range in ("uriorcurie", "curie"):
                     lookup_by_props = ["class_class_curie", "class_class_uri", "class_model_uri"]
                 else:
                     raise ValueError(f"Unsupported type designator range: {slot.range}")
@@ -1083,7 +1083,7 @@ version = {'"' + self.schema.version + '"' if self.schema.version else None}
                 for prop in lookup_by_props[1:]:
                     lookup_call = (
                         "cls._class_for_uri(type_designator_value)"
-                        if prop == "class_class_uri" and slot_range == "uriorcurie"
+                        if prop == "class_class_uri" and slot_range in ("uriorcurie", "curie")
                         else f'cls._class_for("{prop}", type_designator_value)'
                     )
                     rlines.append(
@@ -1288,7 +1288,8 @@ version = {'"' + self.schema.version + '"' if self.schema.version else None}
                     td_value_expression = "self.class_name"
                 elif slot_range == "uri":
                     td_value_expression = "self.class_model_uri"
-                elif slot_range == "uriorcurie":
+                elif slot_range in ("uriorcurie", "curie"):
+                    # A class with no CURIE falls back to its URI, as in gen-pydantic and gen-json-schema
                     td_value_expression = (
                         "self.class_class_curie if self.class_class_curie is not None else self.class_class_uri"
                     )

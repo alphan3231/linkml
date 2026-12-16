@@ -1130,6 +1130,69 @@ classes:
 """
 
 
+_CURIE_DESIGNATOR_SCHEMA = """
+id: https://example.org/curie-designator
+name: curie_designator
+prefixes:
+  linkml: https://w3id.org/linkml/
+  ex: https://example.org/
+default_prefix: ex
+default_range: string
+imports:
+  - linkml:types
+slots:
+  id:
+    identifier: true
+  category:
+    designates_type: true
+    range: curie
+  size:
+  things:
+    range: Thing
+    multivalued: true
+    inlined_as_list: true
+classes:
+  Container:
+    tree_root: true
+    slots:
+      - things
+  Thing:
+    slots:
+      - id
+      - category
+  Widget:
+    is_a: Thing
+    slots:
+      - size
+  Gadget:
+    is_a: Thing
+    class_uri: https://elsewhere.example.com/Gadget
+"""
+
+
+def test_curie_type_designator():
+    """A type designator with range curie selects and records classes by CURIE (#2436).
+
+    A class whose URI has no prefix falls back to the full URI, as for uriorcurie.
+    """
+    module = compile_python(str(PythonGenerator(_CURIE_DESIGNATOR_SCHEMA).serialize()))
+    container = module.Container(
+        things=[
+            {"id": "ex:w1", "category": "ex:Widget", "size": "L"},
+            {"id": "ex:t1"},
+            {"id": "ex:g1", "category": "https://elsewhere.example.com/Gadget"},
+        ]
+    )
+    assert [type(t).__name__ for t in container.things] == ["Widget", "Thing", "Gadget"]
+    assert [t.category for t in container.things] == [
+        "ex:Widget",
+        "ex:Thing",
+        "https://elsewhere.example.com/Gadget",
+    ]
+    with pytest.raises(ValueError, match="Wrong type designator value"):
+        module.Thing(id="ex:u1", category="ex:Unknown")
+
+
 def _ref_class_positions(output: str) -> dict[str, int]:
     """Return a mapping from wrapper class name to line number in ``output``."""
     positions: dict[str, int] = {}

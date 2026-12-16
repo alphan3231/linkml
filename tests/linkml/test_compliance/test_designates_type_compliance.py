@@ -120,6 +120,9 @@ CLASS_URI_TEMPLATES = {
             id="uriorcurie_outside_uri",
         ),
         ("t7 native URI", "uri", {SLOT_TYPE: f"http://example.org/{CLASS_C1a}"}, True, None, []),
+        ("t8 native CURIE", "curie", {SLOT_TYPE: f"ex:{CLASS_C1a}", SLOT_S1a: "..."}, True, None, []),
+        ("t8 wrong CURIE", "curie", {SLOT_TYPE: f"ex:{CLASS_C1b}", SLOT_S1a: "..."}, False, None, []),
+        ("t8 unknown CURIE", "curie", {SLOT_TYPE: "ex:Unknown"}, False, None, []),
         (
             "t7 assigned URI",
             "uri",
