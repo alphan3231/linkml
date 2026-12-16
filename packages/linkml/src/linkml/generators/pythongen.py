@@ -977,7 +977,10 @@ version = {'"' + self.schema.version + '"' if self.schema.version else None}
         post_inits_designators = []
 
         domain_slot_names = [s.name for s in self.domain_slots(cls)]
-        for slot in self.schemaview.class_induced_slots(cls.name):
+        # Use the generator's own slot definitions here, as domain_slots does: an attribute is
+        # named e.g. "parent__type" in this schema but "type" in SchemaView, and a SchemaView
+        # name would not match domain_slot_names nor resolve to an aliased slot name.
+        for slot in self.all_slots(cls):
             # This is for all type designators that were defined at a parent class
             # We need to treat them specially: the initialisation should come
             # AFTER the call to super() because we want to override the super behaviour

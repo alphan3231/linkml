@@ -1250,3 +1250,51 @@ classes:
     # ``ThingPid`` is a string-ranged identifier — must appear BEFORE the enum.
     assert "ThingPid" in positions
     assert positions["ThingPid"] < enum_lineno
+
+
+TYPE_DESIGNATOR_SCHEMA = """
+id: https://example.org/td
+name: td
+prefixes:
+  linkml: https://w3id.org/linkml/
+  ex: https://example.org/td/
+default_prefix: ex
+imports:
+  - linkml:types
+default_range: string
+{slots}
+classes:
+  Parent:
+{parent_slots}
+  Child:
+    is_a: Parent
+  GrandChild:
+    is_a: Child
+"""
+
+
+@pytest.mark.parametrize(
+    "slots,parent_slots",
+    [
+        ("", "    attributes:\n      type:\n        designates_type: true"),
+        ("slots:\n  type:\n    designates_type: true", "    slots:\n      - type"),
+    ],
+    ids=["attribute", "slot"],
+)
+def test_inherited_type_designator_sets_designator_slot(slots, parent_slots) -> None:
+    """A type designator inherited from a parent class is set on the slot itself, not on ``unknown_<slot>``.
+
+    https://github.com/linkml/linkml/issues/2107
+    """
+    schema = TYPE_DESIGNATOR_SCHEMA.format(slots=slots, parent_slots=parent_slots)
+    code = PythonGenerator(schema).serialize()
+    assert "unknown_" not in code
+
+    module = compile_python(code)
+    for class_name in ["Parent", "Child", "GrandChild"]:
+        obj = getattr(module, class_name)()
+        assert vars(obj) == {"type": class_name}
+
+    obj = module.Parent(type="GrandChild")
+    assert type(obj) is module.GrandChild
+    assert vars(obj) == {"type": "GrandChild"}
